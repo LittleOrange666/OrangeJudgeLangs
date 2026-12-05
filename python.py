@@ -31,6 +31,15 @@ def main():
         l = sorted(map(lambda x:int(x.split(".")[-1]),v))
         print(f"* {k[0]}.{k[1]}.{l[0]}~{l[-1]}")
     chosen = choose_versions(set(versions))
+    # python.org has folders for versions that are not released yet (only pre-releases inside)
+    available = [x for x in chosen if requests.head(f"https://www.python.org/ftp/python/{x}/Python-{x}.tgz").ok]
+    for x in chosen:
+        if x not in available:
+            print(f"Python {x} has no source release yet, skipped")
+    if not available:
+        print("No Python version installed")
+        return
+    chosen = available
     dat = {
         "name": "Python",
         "require_compile": True,
@@ -52,7 +61,7 @@ def main():
         for x in chosen:
             path = f"/langs/python/Python-{x}"
             builder.send_cmd_in(f"./configure --prefix=/langs/python/python{x} --without-ensurepip", path)
-            builder.send_cmd_in("make install", path)
+            builder.send_cmd_in("make -j$(nproc) install", path)
             builder.send_cmd(f"rm -rf "+path)
             arg = f"python{x}"
             v = "".join(x.split(".")[:2])

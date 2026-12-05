@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import random
+import subprocess
 import tarfile
 from io import BytesIO
 
@@ -135,19 +136,28 @@ def write_base_file(name: str, filename: str, content: str):
 
 
 class Builder:
+    """
+    A littleorange666/builder container with langs/ mounted at /langs. Commands run without a TTY (so the scripts
+    also work when their input is piped) and a failing command raises instead of being silently ignored.
+    """
+
     def __init__(self):
         os.makedirs("langs", exist_ok=True)
         self.container_id = "".join(random.choices("abcdefghijklmnopqrstuvwxyz", k=12))
-        os.system(f"docker run -v ./langs:/langs -d --name {self.container_id} --rm --entrypoint sleep littleorange666/builder infinity")
+        image = os.environ.get("ORANGEJUDGE_BUILDER_IMAGE", "littleorange666/builder")
+        subprocess.run(["docker", "run", "-v", os.path.abspath("langs") + ":/langs", "-d", "--name",
+                        self.container_id, "--rm", "--entrypoint", "sleep", image, "infinity"],
+                       check=True, stdout=subprocess.DEVNULL)
 
     def send_cmd(self, cmd):
-        os.system(f"docker exec -it {self.container_id} {cmd}")
+        self.send_cmd_in(cmd, None)
 
     def send_cmd_in(self, cmd, path):
-        os.system(f"docker exec -it -w {path} {self.container_id} {cmd}")
+        workdir = ["-w", path] if path else []
+        subprocess.run(["docker", "exec", *workdir, self.container_id, "sh", "-c", cmd], check=True)
 
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        os.system(f"docker stop {self.container_id}")
+        subprocess.run(["docker", "stop", self.container_id], stdout=subprocess.DEVNULL)
